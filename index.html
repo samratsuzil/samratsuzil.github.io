@@ -174,24 +174,6 @@
 
         <!-- Room Lobby Panel (Shown during TITLE / LOBBY) -->
         <div id="lobbyPanel" class="w-full max-w-md flex flex-col gap-3 text-left">
-          <!-- Firebase Config Input (Collapsible / Auto-populated if provided) -->
-          <details id="fbConfigDetails" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-2.5 text-xs">
-            <summary id="fbConfigSummary" class="font-mono text-[11px] text-slate-400 cursor-pointer flex items-center justify-between">
-              <span>Firebase Realtime DB Config</span>
-              <span id="fbStatusPill" class="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/30">Demo / Needs URL</span>
-            </summary>
-            <div class="mt-2.5 flex flex-col gap-2">
-              <input id="fbDatabaseUrlInput" type="url" placeholder="https://your-project-default-rtdb.firebaseio.com"
-                class="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 font-mono text-[11px] focus:outline-none focus:border-cyan-400" />
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[10px] text-slate-400">Saved for this session; open rules allow read/write on <code class="text-cyan-300">/rooms</code>.</span>
-                <button id="saveFbUrlBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-[11px] shrink-0 cursor-pointer">
-                  Connect
-                </button>
-              </div>
-            </div>
-          </details>
-
           <!-- Create Room Card -->
           <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-3.5 flex flex-col gap-2.5">
             <div class="flex items-center justify-between">
@@ -519,10 +501,6 @@
         this.lobbyPanel = document.getElementById('lobbyPanel');
         this.startMatchBtn = document.getElementById('startMatchBtn');
 
-        this.fbDatabaseUrlInput = document.getElementById('fbDatabaseUrlInput');
-        this.saveFbUrlBtn = document.getElementById('saveFbUrlBtn');
-        this.fbStatusPill = document.getElementById('fbStatusPill');
-
         this.createRoomBtn = document.getElementById('createRoomBtn');
         this.roomInviteBox = document.getElementById('roomInviteBox');
         this.generatedCodeDisplay = document.getElementById('generatedCodeDisplay');
@@ -541,54 +519,14 @@
       }
 
       initFirebaseFromEnvOrStorage() {
-        let config = null;
-        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-          try {
-            config = JSON.parse(__firebase_config);
-          } catch (_) {
-            config = null;
-          }
-        }
-
-        const savedUrl = sessionStorage.getItem('neon_hockey_rtdb_url') || '';
-        if (config && config.databaseURL) {
-          this.fbDatabaseUrlInput.value = config.databaseURL;
-          this.connectFirebase(config);
-        } else if (savedUrl) {
-          this.fbDatabaseUrlInput.value = savedUrl;
-          this.connectFirebase({ databaseURL: savedUrl });
-        } else {
-          this.setFbStatus('Needs DB URL', 'amber');
-        }
-      }
-
-      connectFirebase(config) {
+        const databaseURL = "https://air-hockey-fd4ac-default-rtdb.asia-southeast1.firebasedatabase.app/";
         try {
-          if (!config || !config.databaseURL) {
-            this.setFbStatus('Needs DB URL', 'amber');
-            return false;
-          }
-          const appName = 'neon-air-hockey-' + btoa(config.databaseURL).slice(0, 12);
-          const app = initializeApp(config, appName);
+          const app = initializeApp({ databaseURL }, "neon-air-hockey-auto");
           this.db = getDatabase(app);
-          this.setFbStatus('RTDB Ready', 'emerald');
-          return true;
         } catch (err) {
-          console.error('Firebase init failed:', err);
-          this.setFbStatus('Config Error', 'rose');
-          this.showLobbyFeedback('Invalid Firebase Realtime Database URL.');
-          return false;
+          console.error("Firebase Realtime Database auto-connect error:", err);
+          this.showLobbyFeedback("Unable to connect to game server. Please refresh.");
         }
-      }
-
-      setFbStatus(text, tone) {
-        const map = {
-          emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-          amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-          rose: 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-        };
-        this.fbStatusPill.textContent = text;
-        this.fbStatusPill.className = `px-2 py-0.5 rounded-full text-[10px] border ${map[tone] || map.amber}`;
       }
 
       showLobbyFeedback(msg, isError = true) {
@@ -603,8 +541,6 @@
           this.joinCodeInput.value = codeParam;
           if (this.db) {
             this.joinRoom(codeParam);
-          } else {
-            this.showLobbyFeedback(`Room ${codeParam} detected in link — enter or connect RTDB URL above, then click Join Room.`, false);
           }
         }
       }
@@ -625,8 +561,11 @@
       }
 
       async createRoom() {
-        if (!this.db && !this.connectFirebase({ databaseURL: this.fbDatabaseUrlInput.value.trim() })) {
-          this.showLobbyFeedback('Please enter a valid Firebase Realtime Database URL first.');
+        if (!this.db) {
+          this.initFirebaseFromEnvOrStorage();
+        }
+        if (!this.db) {
+          this.showLobbyFeedback('Connection unavailable. Please reload the page.');
           return;
         }
 
@@ -639,7 +578,7 @@
         this.scoreP2 = 0;
         this.updateScoreboard();
 
-        const roomPath = `airHockeyRooms/${code}`;
+        const roomPath = `rooms/${code}`;
         this.roomRef = ref(this.db, roomPath);
 
         const initialPayload = {
@@ -671,7 +610,7 @@
           this.showLobbyFeedback(`Room ${code} created! Share the code or link.`, false);
         } catch (err) {
           console.error('Create room error:', err);
-          this.showLobbyFeedback('Could not create room. Check RTDB rules & URL.');
+          this.showLobbyFeedback('Could not create room. Please try again.');
         }
       }
 
@@ -682,13 +621,16 @@
           return;
         }
 
-        if (!this.db && !this.connectFirebase({ databaseURL: this.fbDatabaseUrlInput.value.trim() })) {
-          this.showLobbyFeedback('Please enter a valid Firebase Realtime Database URL first.');
+        if (!this.db) {
+          this.initFirebaseFromEnvOrStorage();
+        }
+        if (!this.db) {
+          this.showLobbyFeedback('Connection unavailable. Please reload the page.');
           return;
         }
 
         this.showLobbyFeedback(`Joining room ${code}...`, false);
-        const roomPath = `airHockeyRooms/${code}`;
+        const roomPath = `rooms/${code}`;
         const targetRef = ref(this.db, roomPath);
 
         try {
@@ -981,14 +923,6 @@
 
       bindEvents() {
         window.addEventListener('resize', () => this.resizeCanvas());
-
-        this.saveFbUrlBtn.addEventListener('click', () => {
-          const url = this.fbDatabaseUrlInput.value.trim();
-          sessionStorage.setItem('neon_hockey_rtdb_url', url);
-          if (this.connectFirebase({ databaseURL: url })) {
-            this.showLobbyFeedback('Connected to Firebase Realtime Database!', false);
-          }
-        });
 
         this.createRoomBtn.addEventListener('click', () => {
           this.sfx.unlock();
