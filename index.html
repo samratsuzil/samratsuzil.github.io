@@ -1,0 +1,1923 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Neon Air Hockey — 2-Player Arcade</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+      background-color: #050811;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .glass-panel {
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 22px rgba(34, 211, 238, 0.16), 0 0 38px rgba(251, 113, 133, 0.12); }
+      50% { box-shadow: 0 0 30px rgba(34, 211, 238, 0.26), 0 0 48px rgba(251, 113, 133, 0.22); }
+    }
+
+    .rink-glow {
+      animation: pulseBorder 4s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-between p-2 sm:p-3.5 relative">
+
+  <!-- Ambient Arcade Background Glows -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+    <div class="absolute -top-28 -left-24 w-96 h-96 rounded-full bg-cyan-500/10 blur-3xl"></div>
+    <div class="absolute -bottom-28 -right-24 w-96 h-96 rounded-full bg-rose-500/10 blur-3xl"></div>
+  </div>
+
+  <!-- Top Control & Scoreboard Header -->
+  <header class="relative z-10 w-full max-w-2xl flex flex-col gap-1.5 shrink-0">
+    <div class="flex flex-wrap items-center justify-between gap-2 glass-panel bg-slate-900/80 border border-slate-800/90 rounded-2xl px-3 py-2 shadow-lg">
+      <!-- Title, Room Badge & Match Target -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-400 via-sky-400 to-rose-400 p-[2px]">
+          <div class="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center font-mono font-extrabold text-xs">
+            <span class="text-cyan-400">2</span><span class="text-rose-400">P</span>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-extrabold tracking-tight leading-none bg-gradient-to-r from-cyan-300 via-white to-rose-300 bg-clip-text text-transparent">
+              NEON AIR HOCKEY
+            </h1>
+            <button id="roomChipBtn" type="button" title="Room & Invite Info"
+              class="hidden items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-950/90 border border-slate-700/80 hover:border-cyan-400/50 text-[10px] font-mono text-cyan-300 transition cursor-pointer">
+              <span id="connDot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+              <span id="roomCodeBadge">------</span>
+              <span id="pingBadge" class="text-slate-400">--ms</span>
+            </button>
+          </div>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Target:</span>
+            <div class="inline-flex rounded-lg bg-slate-950/90 p-0.5 border border-slate-800" role="group" aria-label="Target score">
+              <button data-target="3" type="button" class="target-btn px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-slate-400 hover:text-white transition">3</button>
+              <button data-target="5" type="button" class="target-btn px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition">5</button>
+              <button data-target="7" type="button" class="target-btn px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-slate-400 hover:text-white transition">7</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scoreboard -->
+      <div class="flex items-center gap-2 sm:gap-3 bg-slate-950/80 border border-slate-800/90 rounded-xl px-3 py-1">
+        <div class="text-center">
+          <div id="labelP1" class="text-[9px] font-bold uppercase tracking-widest text-cyan-400">P1 • HOST</div>
+          <div id="scoreP1" class="text-lg sm:text-xl font-black font-mono text-cyan-300 tabular-nums leading-tight">0</div>
+        </div>
+        <div class="text-slate-600 font-mono font-bold text-sm">:</div>
+        <div class="text-center">
+          <div id="labelP2" class="text-[9px] font-bold uppercase tracking-widest text-rose-400">P2 • GUEST</div>
+          <div id="scoreP2" class="text-lg sm:text-xl font-black font-mono text-rose-300 tabular-nums leading-tight">0</div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-1.5">
+        <button id="pauseBtn" type="button" title="Pause / Resume (P)" aria-label="Pause or Resume"
+          class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 text-slate-200 transition active:scale-95">
+          <svg id="iconPause" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 9v6m4-6v6" />
+          </svg>
+          <svg id="iconPlay" class="w-4 h-4 hidden text-cyan-400" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 5v14l11-7z" />
+          </svg>
+        </button>
+
+        <button id="resetBtn" type="button" title="Reset Match (R)" aria-label="Reset Match"
+          class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 text-slate-200 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+
+        <button id="leaveRoomBtn" type="button" title="Leave / Switch Room" aria-label="Leave Room"
+          class="hidden p-2 rounded-xl bg-slate-800/80 hover:bg-rose-900/60 border border-slate-700/70 hover:border-rose-500/50 text-slate-200 hover:text-rose-200 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h5a2 2 0 012 2v1" />
+          </svg>
+        </button>
+
+        <button id="muteBtn" type="button" title="Toggle Sound (M)" aria-label="Toggle Sound"
+          class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 text-slate-200 transition active:scale-95">
+          <svg id="iconSoundOn" class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+          </svg>
+          <svg id="iconSoundOff" class="w-4 h-4 hidden text-rose-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Center Rink Canvas Stage -->
+  <main id="stageWrapper" class="relative z-10 flex-1 w-full max-w-2xl my-2 flex items-center justify-center min-h-0">
+    <div id="rinkFrame" class="relative w-full h-full max-h-full aspect-[3/4] max-w-full rounded-3xl overflow-hidden border border-slate-700/70 bg-slate-950 rink-glow">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- Lobby / Room Setup / Pause / Match Over Overlay -->
+      <div id="overlay" class="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 text-center transition-opacity duration-200 z-20 overflow-y-auto">
+        <div id="overlayTag" class="px-3 py-1 rounded-full text-[11px] font-mono font-bold uppercase tracking-widest bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 mb-2.5">
+          Real-Time Online 2P
+        </div>
+        <h2 id="overlayTitle" class="text-2xl sm:text-3xl font-black tracking-tight text-white mb-1.5">
+          NEON AIR HOCKEY
+        </h2>
+        <p id="overlayDesc" class="text-xs sm:text-sm text-slate-300 max-w-md mb-4 leading-relaxed">
+          Create a multiplayer room or enter a 6-character code to battle another player live across devices.
+        </p>
+
+        <!-- Room Lobby Panel (Shown during TITLE / LOBBY) -->
+        <div id="lobbyPanel" class="w-full max-w-md flex flex-col gap-3 text-left">
+          <!-- Firebase Config Input (Collapsible / Auto-populated if provided) -->
+          <details id="fbConfigDetails" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-2.5 text-xs">
+            <summary id="fbConfigSummary" class="font-mono text-[11px] text-slate-400 cursor-pointer flex items-center justify-between">
+              <span>Firebase Realtime DB Config</span>
+              <span id="fbStatusPill" class="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/30">Demo / Needs URL</span>
+            </summary>
+            <div class="mt-2.5 flex flex-col gap-2">
+              <input id="fbDatabaseUrlInput" type="url" placeholder="https://your-project-default-rtdb.firebaseio.com"
+                class="w-full px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 font-mono text-[11px] focus:outline-none focus:border-cyan-400" />
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] text-slate-400">Saved for this session; open rules allow read/write on <code class="text-cyan-300">/rooms</code>.</span>
+                <button id="saveFbUrlBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-[11px] shrink-0 cursor-pointer">
+                  Connect
+                </button>
+              </div>
+            </div>
+          </details>
+
+          <!-- Create Room Card -->
+          <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-3.5 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-cyan-300">Host a Match (Player 1)</span>
+              <button id="createRoomBtn" type="button"
+                class="px-4 py-2 rounded-xl font-extrabold text-xs bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 shadow-md hover:brightness-110 transition active:scale-95 cursor-pointer">
+                Create Room
+              </button>
+            </div>
+
+            <!-- Generated Code & Link Box -->
+            <div id="roomInviteBox" class="hidden flex-col gap-2 pt-2 border-t border-slate-800/80">
+              <div class="flex items-center justify-between gap-2 bg-slate-950/90 border border-cyan-500/30 rounded-xl px-3 py-2">
+                <div>
+                  <div class="text-[10px] font-mono uppercase text-slate-400">Room Code</div>
+                  <div id="generatedCodeDisplay" class="text-lg font-black font-mono tracking-[0.22em] text-cyan-300">------</div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button id="copyCodeBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-cyan-200 transition cursor-pointer">
+                    Copy Code
+                  </button>
+                  <button id="copyLinkBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-[11px] font-bold text-cyan-200 transition cursor-pointer">
+                    Copy Link
+                  </button>
+                </div>
+              </div>
+              <div id="waitingOpponentBanner" class="text-[11px] font-mono text-amber-300 flex items-center justify-center gap-2 py-1">
+                <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                <span>Waiting for Player 2 to join...</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Join Room Card -->
+          <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-3.5 flex flex-col gap-2">
+            <label for="joinCodeInput" class="text-xs font-bold uppercase tracking-wider text-rose-300">Join Existing Room (Player 2)</label>
+            <div class="flex items-center gap-2">
+              <input id="joinCodeInput" type="text" maxlength="6" placeholder="ENTER 6-CHAR CODE"
+                class="flex-1 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-white font-mono font-bold tracking-[0.22em] uppercase text-sm placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:text-slate-500 focus:outline-none focus:border-rose-400" />
+              <button id="joinRoomBtn" type="button"
+                class="px-4 py-2 rounded-xl font-extrabold text-xs bg-gradient-to-r from-rose-400 to-pink-500 text-slate-950 shadow-md hover:brightness-110 transition active:scale-95 cursor-pointer">
+                Join Room
+              </button>
+            </div>
+          </div>
+
+          <div id="lobbyFeedback" class="min-h-[18px] text-xs font-mono text-center text-rose-300"></div>
+        </div>
+
+        <!-- Secondary Action Button (Resume / Rematch / Start) -->
+        <button id="startMatchBtn" type="button"
+          class="hidden px-7 py-3 rounded-2xl font-extrabold text-sm sm:text-base bg-gradient-to-r from-cyan-400 via-sky-400 to-rose-400 text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110 transition active:scale-95 cursor-pointer">
+          Play Again
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Compact Controls & Connection Legend Footer -->
+  <footer class="relative z-10 w-full max-w-2xl flex items-center justify-between text-[11px] text-slate-400 px-2 shrink-0">
+    <span id="roleHint" class="truncate"><strong class="text-cyan-400">Role:</strong> Lobby</span>
+    <span id="statusHint" class="font-mono text-slate-300 hidden sm:inline">First to 5 goals wins</span>
+    <span class="truncate"><strong class="text-rose-400">Move:</strong> Drag / WASD / Arrows</span>
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getDatabase, ref, set, update, onValue, onDisconnect, remove, get, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
+    /**
+     * Web Audio Synthesizer for Tactile Arcade Air Hockey Sounds
+     */
+    class HockeySoundFX {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      unlock() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      playStrikerHit(intensity = 0.5) {
+        if (this.muted) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const clamped = Math.max(0.15, Math.min(1, intensity));
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const startFreq = 260 + clamped * 320;
+        osc.frequency.setValueAtTime(startFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.085);
+
+        gain.gain.setValueAtTime(0.22 * clamped, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.095);
+      }
+
+      playWallHit(intensity = 0.4) {
+        if (this.muted) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const clamped = Math.max(0.1, Math.min(1, intensity));
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(170 + clamped * 110, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.065);
+
+        gain.gain.setValueAtTime(0.15 * clamped, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.075);
+      }
+
+      playPostHit() {
+        if (this.muted) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.08);
+
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      }
+
+      playGoalHorn(scoredByLocalView) {
+        if (this.muted) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        const base = scoredByLocalView ? 392.0 : 329.63;
+        const freqs = [base, base * 1.25, base * 1.5, base * 2];
+
+        freqs.forEach((f, i) => {
+          const now = this.ctx.currentTime + i * 0.075;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(f, now);
+
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.44);
+        });
+      }
+    }
+
+    /**
+     * Real-Time 2-Player Multiplayer Air Hockey Simulation & Renderer
+     * Canonical Rink Space: width = 600, height = 800
+     * - Player 1 (Host): owns top half (y in [0, 400]), authoritative over puck & match state
+     * - Player 2 (Guest): owns bottom half (y in [400, 800]), streams striker x/y/vx/vy to RTDB
+     * - Local View Alignment: Guest sees their own half at the bottom of their screen by
+     *   rotating/mirroring canonical coordinates (x' = W - x, y' = H - y) seamlessly!
+     */
+    class MultiplayerAirHockeyGame {
+      constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.rinkFrame = document.getElementById('rinkFrame');
+        this.sfx = new HockeySoundFX();
+
+        // Canonical logical coordinate space
+        this.W = 600;
+        this.H = 800;
+
+        // Table Geometry Constants
+        this.wallThick = 18;
+        this.goalWidth = 176;
+        this.postRadius = 9;
+
+        // Physics Tuning Constants
+        this.puckRadius = 21;
+        this.strikerRadius = 38;
+        this.frictionPerSec = 0.24;
+        this.wallRestitution = 0.86;
+        this.postRestitution = 0.92;
+        this.strikerRestitution = 0.88;
+        this.momentumTransfer = 0.78;
+        this.maxPuckSpeed = 1480;
+        this.minSpeedForTrail = 240;
+        this.strikerKeySpeed = 590;
+        this.subSteps = 6;
+
+        // Multiplayer & Role State
+        this.role = null; // 'host' | 'guest' | null
+        this.playerId = 'p_' + Math.random().toString(36).slice(2, 10);
+        this.roomCode = null;
+        this.db = null;
+        this.roomRef = null;
+        this.unsubscribeRoom = null;
+        this.unsubscribeConn = null;
+        this.guestConnected = false;
+        this.lastRemoteUpdateMs = 0;
+        this.estimatedLatencyMs = null;
+        this.lastStatePushMs = 0;
+        this.lastGuestPushMs = 0;
+        this.lastGoalEventId = null;
+
+        // Match State
+        this.targetScore = 5;
+        this.scoreP1 = 0;
+        this.scoreP2 = 0;
+        this.phase = 'LOBBY'; // LOBBY | WAITING | PLAYING | GOAL_PAUSE | PAUSED | GAME_OVER
+        this.goalBannerTimer = 0;
+        this.lastGoalScorer = null;
+        this.goalFlashAlpha = 0;
+        this.goalFlashColor = '#22d3ee';
+        this.screenShake = 0;
+
+        // Entities in Canonical Space
+        this.puck = {
+          x: this.W / 2,
+          y: this.H / 2,
+          vx: 0,
+          vy: 0,
+          r: this.puckRadius,
+          trail: []
+        };
+
+        this.p1 = {
+          id: 1,
+          x: this.W / 2,
+          y: 155,
+          vx: 0,
+          vy: 0,
+          r: this.strikerRadius,
+          color: '#22d3ee',
+          glow: 'rgba(34, 211, 238, 0.55)',
+          pointerId: null,
+          targetX: null,
+          targetY: null
+        };
+
+        this.p2 = {
+          id: 2,
+          x: this.W / 2,
+          y: this.H - 155,
+          vx: 0,
+          vy: 0,
+          r: this.strikerRadius,
+          color: '#fb7185',
+          glow: 'rgba(251, 113, 133, 0.55)',
+          pointerId: null,
+          targetX: null,
+          targetY: null,
+          // Smoothed remote target for Guest striker when viewed on Host
+          remoteX: this.W / 2,
+          remoteY: this.H - 155,
+          hasRemote: false
+        };
+
+        this.particles = [];
+        this.keys = {
+          w: false, a: false, s: false, d: false,
+          ArrowUp: false, ArrowLeft: false, ArrowDown: false, ArrowRight: false
+        };
+
+        this.lastTimestamp = 0;
+
+        this.cacheDOM();
+        this.initFirebaseFromEnvOrStorage();
+        this.resizeCanvas();
+        this.resetPositions(null);
+        this.bindEvents();
+        this.checkUrlRoomParam();
+        this.updateRoleUI();
+
+        requestAnimationFrame((ts) => this.loop(ts));
+      }
+
+      cacheDOM() {
+        this.scoreP1El = document.getElementById('scoreP1');
+        this.scoreP2El = document.getElementById('scoreP2');
+        this.labelP1 = document.getElementById('labelP1');
+        this.labelP2 = document.getElementById('labelP2');
+        this.statusHint = document.getElementById('statusHint');
+        this.roleHint = document.getElementById('roleHint');
+
+        this.roomChipBtn = document.getElementById('roomChipBtn');
+        this.connDot = document.getElementById('connDot');
+        this.roomCodeBadge = document.getElementById('roomCodeBadge');
+        this.pingBadge = document.getElementById('pingBadge');
+        this.leaveRoomBtn = document.getElementById('leaveRoomBtn');
+
+        this.overlay = document.getElementById('overlay');
+        this.overlayTag = document.getElementById('overlayTag');
+        this.overlayTitle = document.getElementById('overlayTitle');
+        this.overlayDesc = document.getElementById('overlayDesc');
+        this.lobbyPanel = document.getElementById('lobbyPanel');
+        this.startMatchBtn = document.getElementById('startMatchBtn');
+
+        this.fbDatabaseUrlInput = document.getElementById('fbDatabaseUrlInput');
+        this.saveFbUrlBtn = document.getElementById('saveFbUrlBtn');
+        this.fbStatusPill = document.getElementById('fbStatusPill');
+
+        this.createRoomBtn = document.getElementById('createRoomBtn');
+        this.roomInviteBox = document.getElementById('roomInviteBox');
+        this.generatedCodeDisplay = document.getElementById('generatedCodeDisplay');
+        this.copyCodeBtn = document.getElementById('copyCodeBtn');
+        this.copyLinkBtn = document.getElementById('copyLinkBtn');
+        this.waitingOpponentBanner = document.getElementById('waitingOpponentBanner');
+
+        this.joinCodeInput = document.getElementById('joinCodeInput');
+        this.joinRoomBtn = document.getElementById('joinRoomBtn');
+        this.lobbyFeedback = document.getElementById('lobbyFeedback');
+
+        this.pauseBtn = document.getElementById('pauseBtn');
+        this.resetBtn = document.getElementById('resetBtn');
+        this.muteBtn = document.getElementById('muteBtn');
+        this.targetBtns = document.querySelectorAll('.target-btn');
+      }
+
+      initFirebaseFromEnvOrStorage() {
+        let config = null;
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          try {
+            config = JSON.parse(__firebase_config);
+          } catch (_) {
+            config = null;
+          }
+        }
+
+        const savedUrl = sessionStorage.getItem('neon_hockey_rtdb_url') || '';
+        if (config && config.databaseURL) {
+          this.fbDatabaseUrlInput.value = config.databaseURL;
+          this.connectFirebase(config);
+        } else if (savedUrl) {
+          this.fbDatabaseUrlInput.value = savedUrl;
+          this.connectFirebase({ databaseURL: savedUrl });
+        } else {
+          this.setFbStatus('Needs DB URL', 'amber');
+        }
+      }
+
+      connectFirebase(config) {
+        try {
+          if (!config || !config.databaseURL) {
+            this.setFbStatus('Needs DB URL', 'amber');
+            return false;
+          }
+          const appName = 'neon-air-hockey-' + btoa(config.databaseURL).slice(0, 12);
+          const app = initializeApp(config, appName);
+          this.db = getDatabase(app);
+          this.setFbStatus('RTDB Ready', 'emerald');
+          return true;
+        } catch (err) {
+          console.error('Firebase init failed:', err);
+          this.setFbStatus('Config Error', 'rose');
+          this.showLobbyFeedback('Invalid Firebase Realtime Database URL.');
+          return false;
+        }
+      }
+
+      setFbStatus(text, tone) {
+        const map = {
+          emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+          amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+          rose: 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+        };
+        this.fbStatusPill.textContent = text;
+        this.fbStatusPill.className = `px-2 py-0.5 rounded-full text-[10px] border ${map[tone] || map.amber}`;
+      }
+
+      showLobbyFeedback(msg, isError = true) {
+        this.lobbyFeedback.textContent = msg;
+        this.lobbyFeedback.className = `min-h-[18px] text-xs font-mono text-center ${isError ? 'text-rose-300' : 'text-cyan-300'}`;
+      }
+
+      checkUrlRoomParam() {
+        const params = new URLSearchParams(window.location.search);
+        const codeParam = (params.get('room') || '').trim().toUpperCase();
+        if (codeParam && /^[A-Z0-9]{6}$/.test(codeParam)) {
+          this.joinCodeInput.value = codeParam;
+          if (this.db) {
+            this.joinRoom(codeParam);
+          } else {
+            this.showLobbyFeedback(`Room ${codeParam} detected in link — enter or connect RTDB URL above, then click Join Room.`, false);
+          }
+        }
+      }
+
+      generateRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 6; i++) {
+          code += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return code;
+      }
+
+      getInviteLink(code) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', code);
+        return url.toString();
+      }
+
+      async createRoom() {
+        if (!this.db && !this.connectFirebase({ databaseURL: this.fbDatabaseUrlInput.value.trim() })) {
+          this.showLobbyFeedback('Please enter a valid Firebase Realtime Database URL first.');
+          return;
+        }
+
+        this.showLobbyFeedback('Creating room...', false);
+        const code = this.generateRoomCode();
+        this.roomCode = code;
+        this.role = 'host';
+        this.resetPositions(null);
+        this.scoreP1 = 0;
+        this.scoreP2 = 0;
+        this.updateScoreboard();
+
+        const roomPath = `airHockeyRooms/${code}`;
+        this.roomRef = ref(this.db, roomPath);
+
+        const initialPayload = {
+          code,
+          hostId: this.playerId,
+          guestId: null,
+          guestConnected: false,
+          targetScore: this.targetScore,
+          phase: 'WAITING',
+          scores: { p1: 0, p2: 0 },
+          p1: { x: this.p1.x, y: this.p1.y, vx: 0, vy: 0 },
+          p2: { x: this.p2.x, y: this.p2.y, vx: 0, vy: 0 },
+          puck: { x: this.puck.x, y: this.puck.y, vx: 0, vy: 0 },
+          goalEvent: null,
+          updatedAt: serverTimestamp()
+        };
+
+        try {
+          await set(this.roomRef, initialPayload);
+          onDisconnect(ref(this.db, `${roomPath}/hostConnected`)).set(false);
+          await update(this.roomRef, { hostConnected: true });
+
+          this.generatedCodeDisplay.textContent = code;
+          this.roomInviteBox.classList.remove('hidden');
+          this.roomInviteBox.classList.add('flex');
+          this.phase = 'WAITING';
+          this.updateRoleUI();
+          this.subscribeToRoom();
+          this.showLobbyFeedback(`Room ${code} created! Share the code or link.`, false);
+        } catch (err) {
+          console.error('Create room error:', err);
+          this.showLobbyFeedback('Could not create room. Check RTDB rules & URL.');
+        }
+      }
+
+      async joinRoom(rawCode) {
+        const code = (rawCode || this.joinCodeInput.value || '').trim().toUpperCase();
+        if (!/^[A-Z0-9]{6}$/.test(code)) {
+          this.showLobbyFeedback('Enter a valid 6-character room code.');
+          return;
+        }
+
+        if (!this.db && !this.connectFirebase({ databaseURL: this.fbDatabaseUrlInput.value.trim() })) {
+          this.showLobbyFeedback('Please enter a valid Firebase Realtime Database URL first.');
+          return;
+        }
+
+        this.showLobbyFeedback(`Joining room ${code}...`, false);
+        const roomPath = `airHockeyRooms/${code}`;
+        const targetRef = ref(this.db, roomPath);
+
+        try {
+          const snap = await get(targetRef);
+          if (!snap.exists()) {
+            this.showLobbyFeedback(`Room ${code} does not exist.`);
+            return;
+          }
+
+          const data = snap.val();
+          if (data.guestId && data.guestId !== this.playerId && data.guestConnected) {
+            this.showLobbyFeedback(`Room ${code} already has 2 players.`);
+            return;
+          }
+
+          this.roomCode = code;
+          this.role = 'guest';
+          this.roomRef = targetRef;
+
+          if (data.targetScore) {
+            this.setTargetScore(data.targetScore, false);
+          }
+
+          onDisconnect(ref(this.db, `${roomPath}/guestConnected`)).set(false);
+          await update(this.roomRef, {
+            guestId: this.playerId,
+            guestConnected: true,
+            phase: data.phase === 'WAITING' ? 'PLAYING' : data.phase,
+            updatedAt: serverTimestamp()
+          });
+
+          this.phase = 'PLAYING';
+          this.hideOverlay();
+          this.updateRoleUI();
+          this.subscribeToRoom();
+          this.showLobbyFeedback('', false);
+        } catch (err) {
+          console.error('Join room error:', err);
+          this.showLobbyFeedback('Failed to join room. Check RTDB connection.');
+        }
+      }
+
+      subscribeToRoom() {
+        if (this.unsubscribeRoom) this.unsubscribeRoom();
+        if (!this.roomRef) return;
+
+        this.unsubscribeRoom = onValue(this.roomRef, (snap) => {
+          if (!snap.exists()) {
+            this.leaveRoom('Room was closed.');
+            return;
+          }
+          const data = snap.val();
+          const now = performance.now();
+
+          if (data.updatedAt && typeof data.updatedAt === 'number') {
+            const delta = Math.abs(Date.now() - data.updatedAt);
+            if (delta < 5000) {
+              this.estimatedLatencyMs = Math.max(4, Math.min(999, Math.round(delta)));
+            }
+          }
+
+          this.lastRemoteUpdateMs = now;
+          this.guestConnected = Boolean(data.guestConnected);
+
+          if (data.targetScore && data.targetScore !== this.targetScore) {
+            this.setTargetScore(data.targetScore, false);
+          }
+
+          if (data.scores) {
+            this.scoreP1 = data.scores.p1 || 0;
+            this.scoreP2 = data.scores.p2 || 0;
+            this.updateScoreboard();
+          }
+
+          // Handle Goal Events synced from Host
+          if (data.goalEvent && data.goalEvent.id && data.goalEvent.id !== this.lastGoalEventId) {
+            this.lastGoalEventId = data.goalEvent.id;
+            const scorer = data.goalEvent.scorer;
+            this.lastGoalScorer = scorer;
+            this.goalFlashColor = scorer === 1 ? '#22d3ee' : '#fb7185';
+            this.goalFlashAlpha = 0.55;
+            this.screenShake = 12;
+            const localWonGoal = (this.role === 'host' && scorer === 1) || (this.role === 'guest' && scorer === 2);
+            this.sfx.playGoalHorn(localWonGoal);
+            this.spawnBurst(this.puck.x, this.puck.y, this.goalFlashColor, 34, 1.25);
+          }
+
+          // Phase synchronization
+          if (this.role === 'host') {
+            if (this.phase === 'WAITING' && this.guestConnected) {
+              this.phase = 'PLAYING';
+              this.hideOverlay();
+              this.pushHostState(true);
+            }
+            if (data.p2) {
+              this.p2.remoteX = data.p2.x;
+              this.p2.remoteY = data.p2.y;
+              this.p2.vx = data.p2.vx || 0;
+              this.p2.vy = data.p2.vy || 0;
+              this.p2.hasRemote = true;
+            }
+          } else if (this.role === 'guest') {
+            if (data.p1) {
+              this.p1.x = data.p1.x;
+              this.p1.y = data.p1.y;
+              this.p1.vx = data.p1.vx || 0;
+              this.p1.vy = data.p1.vy || 0;
+            }
+            if (data.puck) {
+              this.puck.x = data.puck.x;
+              this.puck.y = data.puck.y;
+              this.puck.vx = data.puck.vx || 0;
+              this.puck.vy = data.puck.vy || 0;
+            }
+            if (data.phase) {
+              this.applyRemotePhaseOnGuest(data.phase);
+            }
+          }
+
+          this.updateRoleUI();
+        });
+      }
+
+      applyRemotePhaseOnGuest(remotePhase) {
+        if (remotePhase === 'PAUSED') {
+          this.phase = 'PAUSED';
+          this.syncPauseIcon();
+          this.showOverlay('Host Paused', 'PAUSED', 'Waiting for Player 1 (Host) to resume.', 'Resume Match', false);
+        } else if (remotePhase === 'GAME_OVER') {
+          this.phase = 'GAME_OVER';
+          const isP1Win = this.scoreP1 >= this.targetScore;
+          const guestWon = !isP1Win;
+          this.showOverlay(
+            'Match Complete',
+            guestWon ? 'YOU WIN (P2)!' : 'PLAYER 1 WINS!',
+            `Final Score: <span class="text-cyan-300 font-mono font-bold">${this.scoreP1}</span> — <span class="text-rose-300 font-mono font-bold">${this.scoreP2}</span>`,
+            'Waiting for Host Rematch...',
+            false
+          );
+          // Only Host triggers rematch reset
+          this.startMatchBtn.disabled = true;
+        } else if (remotePhase === 'PLAYING' || remotePhase === 'GOAL_PAUSE') {
+          this.phase = remotePhase;
+          this.startMatchBtn.disabled = false;
+          this.hideOverlay();
+        }
+      }
+
+      async leaveRoom(reason = '') {
+        if (this.unsubscribeRoom) {
+          this.unsubscribeRoom();
+          this.unsubscribeRoom = null;
+        }
+        if (this.roomRef && this.role) {
+          try {
+            if (this.role === 'host') {
+              await remove(this.roomRef);
+            } else if (this.role === 'guest') {
+              await update(this.roomRef, { guestConnected: false, guestId: null });
+            }
+          } catch (_) {}
+        }
+
+        this.role = null;
+        this.roomCode = null;
+        this.roomRef = null;
+        this.guestConnected = false;
+        this.phase = 'LOBBY';
+        this.scoreP1 = 0;
+        this.scoreP2 = 0;
+        this.updateScoreboard();
+        this.resetPositions(null);
+        this.roomInviteBox.classList.add('hidden');
+        this.roomInviteBox.classList.remove('flex');
+        this.startMatchBtn.disabled = false;
+        this.showOverlay(
+          'Real-Time Online 2P',
+          'NEON AIR HOCKEY',
+          'Create a multiplayer room or enter a 6-character code to battle another player live across devices.',
+          'Play Again',
+          true
+        );
+        if (reason) this.showLobbyFeedback(reason);
+        this.updateRoleUI();
+      }
+
+      pushHostState(force = false) {
+        if (!this.roomRef || this.role !== 'host') return;
+        const now = performance.now();
+        if (!force && now - this.lastStatePushMs < 33) return; // ~30Hz sync rate
+        this.lastStatePushMs = now;
+
+        update(this.roomRef, {
+          phase: this.phase,
+          targetScore: this.targetScore,
+          scores: { p1: this.scoreP1, p2: this.scoreP2 },
+          p1: {
+            x: Math.round(this.p1.x * 10) / 10,
+            y: Math.round(this.p1.y * 10) / 10,
+            vx: Math.round(this.p1.vx),
+            vy: Math.round(this.p1.vy)
+          },
+          puck: {
+            x: Math.round(this.puck.x * 10) / 10,
+            y: Math.round(this.puck.y * 10) / 10,
+            vx: Math.round(this.puck.vx),
+            vy: Math.round(this.puck.vy)
+          },
+          updatedAt: Date.now()
+        }).catch(() => {});
+      }
+
+      pushGuestStriker(force = false) {
+        if (!this.roomRef || this.role !== 'guest') return;
+        const now = performance.now();
+        if (!force && now - this.lastGuestPushMs < 28) return; // ~35Hz striker stream
+        this.lastGuestPushMs = now;
+
+        update(this.roomRef, {
+          p2: {
+            x: Math.round(this.p2.x * 10) / 10,
+            y: Math.round(this.p2.y * 10) / 10,
+            vx: Math.round(this.p2.vx),
+            vy: Math.round(this.p2.vy)
+          },
+          updatedAt: Date.now()
+        }).catch(() => {});
+      }
+
+      // -----------------------------------------------------------------------
+      // COORDINATE NORMALIZATION & ORIENTATION ALIGNMENT
+      // -----------------------------------------------------------------------
+
+      /**
+       * Converts a screen-space pointer coordinate into canonical rink space (0..600, 0..800).
+       * Because Guest views the rink oriented with their own bottom half toward them,
+       * canonical X = W - viewX and canonical Y = H - viewY for the Guest.
+       */
+      clientToCanonical(clientX, clientY) {
+        const rect = this.canvas.getBoundingClientRect();
+        const nx = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+        const ny = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+
+        let cx = nx * this.W;
+        let cy = ny * this.H;
+
+        if (this.role === 'guest') {
+          cx = this.W - cx;
+          cy = this.H - cy;
+        }
+        return { x: cx, y: cy };
+      }
+
+      /**
+       * Maps canonical rink coordinates (0..600, 0..800) to local view coordinates
+       * so each player always has their own half at the bottom of their screen.
+       */
+      canonicalToView(x, y) {
+        if (this.role === 'guest') {
+          return { x: this.W - x, y: this.H - y };
+        }
+        return { x, y };
+      }
+
+      // -----------------------------------------------------------------------
+      // UI & EVENT BINDINGS
+      // -----------------------------------------------------------------------
+
+      resizeCanvas() {
+        const rect = this.rinkFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      }
+
+      getGoalPosts() {
+        const halfGoal = this.goalWidth / 2;
+        const leftX = this.W / 2 - halfGoal;
+        const rightX = this.W / 2 + halfGoal;
+        const topY = this.wallThick;
+        const botY = this.H - this.wallThick;
+
+        return [
+          { x: leftX, y: topY, r: this.postRadius, color: '#22d3ee' },
+          { x: rightX, y: topY, r: this.postRadius, color: '#22d3ee' },
+          { x: leftX, y: botY, r: this.postRadius, color: '#fb7185' },
+          { x: rightX, y: botY, r: this.postRadius, color: '#fb7185' }
+        ];
+      }
+
+      bindEvents() {
+        window.addEventListener('resize', () => this.resizeCanvas());
+
+        this.saveFbUrlBtn.addEventListener('click', () => {
+          const url = this.fbDatabaseUrlInput.value.trim();
+          sessionStorage.setItem('neon_hockey_rtdb_url', url);
+          if (this.connectFirebase({ databaseURL: url })) {
+            this.showLobbyFeedback('Connected to Firebase Realtime Database!', false);
+          }
+        });
+
+        this.createRoomBtn.addEventListener('click', () => {
+          this.sfx.unlock();
+          this.createRoom();
+        });
+
+        this.joinRoomBtn.addEventListener('click', () => {
+          this.sfx.unlock();
+          this.joinRoom(this.joinCodeInput.value);
+        });
+
+        this.joinCodeInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            this.sfx.unlock();
+            this.joinRoom(this.joinCodeInput.value);
+          }
+        });
+
+        this.copyCodeBtn.addEventListener('click', () => {
+          if (!this.roomCode) return;
+          this.copyToClipboard(this.roomCode, this.copyCodeBtn, 'Copied!', 'Copy Code');
+        });
+
+        this.copyLinkBtn.addEventListener('click', () => {
+          if (!this.roomCode) return;
+          const link = this.getInviteLink(this.roomCode);
+          this.copyToClipboard(link, this.copyLinkBtn, 'Link Copied!', 'Copy Link');
+        });
+
+        this.roomChipBtn.addEventListener('click', () => {
+          if (!this.roomCode) return;
+          const link = this.getInviteLink(this.roomCode);
+          this.copyToClipboard(link, this.roomChipBtn, `Room ${this.roomCode} • Link Copied`, `${this.roomCode}`);
+        });
+
+        this.leaveRoomBtn.addEventListener('click', () => {
+          this.leaveRoom();
+        });
+
+        this.targetBtns.forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.sfx.unlock();
+            const val = parseInt(btn.dataset.target, 10);
+            this.setTargetScore(val, true);
+          });
+        });
+
+        this.startMatchBtn.addEventListener('click', () => {
+          this.sfx.unlock();
+          if (this.phase === 'GAME_OVER' && this.role === 'host') {
+            this.startNewMatch();
+          } else if (this.phase === 'PAUSED' && this.role === 'host') {
+            this.togglePause();
+          }
+        });
+
+        this.pauseBtn.addEventListener('click', () => {
+          this.sfx.unlock();
+          if (this.role === 'host') this.togglePause();
+        });
+
+        this.resetBtn.addEventListener('click', () => {
+          this.sfx.unlock();
+          if (this.role === 'host') this.startNewMatch();
+        });
+
+        this.muteBtn.addEventListener('click', () => {
+          this.sfx.muted = !this.sfx.muted;
+          document.getElementById('iconSoundOn').classList.toggle('hidden', this.sfx.muted);
+          document.getElementById('iconSoundOff').classList.toggle('hidden', !this.sfx.muted);
+          if (!this.sfx.muted) this.sfx.unlock();
+        });
+
+        // Pointer / Touch Controls for Local Player's Striker
+        this.canvas.addEventListener('pointerdown', (e) => {
+          this.sfx.unlock();
+          if (this.phase !== 'PLAYING' || !this.role) return;
+          this.canvas.setPointerCapture(e.pointerId);
+
+          const pt = this.clientToCanonical(e.clientX, e.clientY);
+          const localStriker = this.role === 'host' ? this.p1 : this.p2;
+          if (localStriker.pointerId === null) {
+            localStriker.pointerId = e.pointerId;
+            localStriker.targetX = pt.x;
+            localStriker.targetY = pt.y;
+          }
+        });
+
+        this.canvas.addEventListener('pointermove', (e) => {
+          if (this.phase !== 'PLAYING' || !this.role) return;
+          const localStriker = this.role === 'host' ? this.p1 : this.p2;
+          if (localStriker.pointerId === e.pointerId) {
+            const pt = this.clientToCanonical(e.clientX, e.clientY);
+            localStriker.targetX = pt.x;
+            localStriker.targetY = pt.y;
+          }
+        });
+
+        const releasePointer = (e) => {
+          const localStriker = this.role === 'host' ? this.p1 : this.p2;
+          if (localStriker && localStriker.pointerId === e.pointerId) {
+            localStriker.pointerId = null;
+            localStriker.targetX = null;
+            localStriker.targetY = null;
+          }
+        };
+
+        this.canvas.addEventListener('pointerup', releasePointer);
+        this.canvas.addEventListener('pointercancel', releasePointer);
+
+        // Keyboard Controls (WASD or Arrow Keys move your own striker)
+        window.addEventListener('keydown', (e) => {
+          if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+            e.preventDefault();
+          }
+          if (e.key in this.keys) {
+            this.keys[e.key] = true;
+          }
+          if ((e.key === 'p' || e.key === 'P') && this.role === 'host') {
+            this.togglePause();
+          }
+          if ((e.key === 'r' || e.key === 'R') && this.role === 'host') {
+            this.startNewMatch();
+          }
+        });
+
+        window.addEventListener('keyup', (e) => {
+          if (e.key in this.keys) {
+            this.keys[e.key] = false;
+          }
+        });
+      }
+
+      copyToClipboard(text, buttonEl, tempLabel, restoreLabel) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => this.fallbackCopy(text));
+        } else {
+          this.fallbackCopy(text);
+        }
+        const prev = buttonEl.textContent;
+        buttonEl.textContent = tempLabel || 'Copied!';
+        setTimeout(() => {
+          buttonEl.textContent = restoreLabel || prev;
+        }, 1400);
+      }
+
+      fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+        } catch (_) {}
+        document.body.removeChild(ta);
+      }
+
+      setTargetScore(val, syncToRoom = true) {
+        this.targetScore = val;
+        this.targetBtns.forEach(btn => {
+          const active = parseInt(btn.dataset.target, 10) === val;
+          btn.className = active
+            ? 'target-btn px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition'
+            : 'target-btn px-2 py-0.5 rounded-md text-[11px] font-mono font-bold text-slate-400 hover:text-white transition';
+        });
+        if (this.statusHint) {
+          this.statusHint.textContent = `First to ${val} goals wins`;
+        }
+        if (syncToRoom && this.role === 'host' && this.roomRef) {
+          update(this.roomRef, { targetScore: val }).catch(() => {});
+          if (this.phase === 'PLAYING' && (this.scoreP1 >= this.targetScore || this.scoreP2 >= this.targetScore)) {
+            this.finishMatch(this.scoreP1 >= this.targetScore ? 1 : 2);
+          }
+        }
+      }
+
+      updateRoleUI() {
+        const inRoom = Boolean(this.roomCode);
+        this.roomChipBtn.classList.toggle('hidden', !inRoom);
+        this.roomChipBtn.classList.toggle('flex', inRoom);
+        this.leaveRoomBtn.classList.toggle('hidden', !inRoom);
+
+        if (inRoom) {
+          this.roomCodeBadge.textContent = this.roomCode;
+          const stale = performance.now() - this.lastRemoteUpdateMs > 4500;
+          if (!this.roomCode) {
+            this.connDot.className = 'w-1.5 h-1.5 rounded-full bg-slate-500';
+          } else if (this.role === 'host' && !this.guestConnected) {
+            this.connDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+          } else if (stale) {
+            this.connDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-400';
+          } else {
+            this.connDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+          }
+          this.pingBadge.textContent = this.estimatedLatencyMs !== null ? `${this.estimatedLatencyMs}ms` : 'LIVE';
+        }
+
+        if (this.role === 'host') {
+          this.roleHint.innerHTML = '<strong class="text-cyan-400">You:</strong> Host (P1 • Top)';
+          this.labelP1.textContent = 'P1 • YOU';
+          this.labelP2.textContent = this.guestConnected ? 'P2 • GUEST' : 'P2 • WAITING';
+          this.pauseBtn.disabled = false;
+          this.resetBtn.disabled = false;
+          if (this.guestConnected) {
+            this.waitingOpponentBanner.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span class="text-emerald-300">Player 2 connected! Match active.</span>';
+          }
+        } else if (this.role === 'guest') {
+          this.roleHint.innerHTML = '<strong class="text-rose-400">You:</strong> Guest (P2 • Bottom View)';
+          this.labelP1.textContent = 'P1 • HOST';
+          this.labelP2.textContent = 'P2 • YOU';
+          this.pauseBtn.disabled = true;
+          this.resetBtn.disabled = true;
+        } else {
+          this.roleHint.innerHTML = '<strong class="text-cyan-400">Role:</strong> Lobby';
+          this.labelP1.textContent = 'P1 • HOST';
+          this.labelP2.textContent = 'P2 • GUEST';
+        }
+      }
+
+      startNewMatch() {
+        if (this.role && this.role !== 'host') return;
+        this.scoreP1 = 0;
+        this.scoreP2 = 0;
+        this.lastGoalEventId = null;
+        this.updateScoreboard();
+        this.particles = [];
+        this.goalFlashAlpha = 0;
+        this.screenShake = 0;
+        this.resetPositions(null);
+        this.phase = this.role === 'host' && !this.guestConnected ? 'WAITING' : 'PLAYING';
+        if (this.phase === 'PLAYING') {
+          this.hideOverlay();
+        }
+        this.syncPauseIcon();
+        this.pushHostState(true);
+      }
+
+      togglePause() {
+        if (this.role && this.role !== 'host') return;
+        if (this.phase === 'PLAYING') {
+          this.phase = 'PAUSED';
+          this.syncPauseIcon();
+          this.showOverlay(
+            'Match Paused',
+            'PAUSED',
+            `Score: P1 ${this.scoreP1} — ${this.scoreP2} P2 • First to ${this.targetScore}`,
+            'Resume Match',
+            false
+          );
+          this.pushHostState(true);
+        } else if (this.phase === 'PAUSED') {
+          this.phase = 'PLAYING';
+          this.syncPauseIcon();
+          this.hideOverlay();
+          this.pushHostState(true);
+        }
+      }
+
+      syncPauseIcon() {
+        const paused = this.phase === 'PAUSED';
+        document.getElementById('iconPause').classList.toggle('hidden', paused);
+        document.getElementById('iconPlay').classList.toggle('hidden', !paused);
+      }
+
+      showOverlay(tag, title, desc, btnLabel, showLobby = false) {
+        this.overlayTag.textContent = tag;
+        this.overlayTitle.textContent = title;
+        this.overlayDesc.innerHTML = desc;
+        this.startMatchBtn.textContent = btnLabel;
+        this.lobbyPanel.classList.toggle('hidden', !showLobby);
+        this.startMatchBtn.classList.toggle('hidden', showLobby);
+        this.overlay.classList.remove('opacity-0', 'pointer-events-none');
+      }
+
+      hideOverlay() {
+        this.overlay.classList.add('opacity-0', 'pointer-events-none');
+      }
+
+      resetPositions(scorer) {
+        this.p1.x = this.W / 2;
+        this.p1.y = 155;
+        this.p1.vx = 0;
+        this.p1.vy = 0;
+        this.p1.targetX = null;
+        this.p1.targetY = null;
+
+        this.p2.x = this.W / 2;
+        this.p2.y = this.H - 155;
+        this.p2.vx = 0;
+        this.p2.vy = 0;
+        this.p2.targetX = null;
+        this.p2.targetY = null;
+        this.p2.remoteX = this.W / 2;
+        this.p2.remoteY = this.H - 155;
+
+        this.puck.x = this.W / 2;
+        if (scorer === 1) {
+          this.puck.y = this.H / 2 + 48;
+          this.puck.vy = 190;
+        } else if (scorer === 2) {
+          this.puck.y = this.H / 2 - 48;
+          this.puck.vy = -190;
+        } else {
+          this.puck.y = this.H / 2;
+          this.puck.vy = (Math.random() < 0.5 ? -1 : 1) * 140;
+        }
+        this.puck.vx = (Math.random() - 0.5) * 180;
+        this.puck.trail = [];
+      }
+
+      updateScoreboard() {
+        this.scoreP1El.textContent = String(this.scoreP1);
+        this.scoreP2El.textContent = String(this.scoreP2);
+      }
+
+      spawnBurst(x, y, color, count = 20, speedScale = 1) {
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+          const speed = (90 + Math.random() * 280) * speedScale;
+          this.particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            r: 2.5 + Math.random() * 3.5,
+            color,
+            alpha: 1,
+            life: 0.45 + Math.random() * 0.35
+          });
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // PHYSICS STEPPING (HOST-AUTHORITATIVE)
+      // -----------------------------------------------------------------------
+
+      update(dt) {
+        if (this.screenShake > 0) {
+          this.screenShake = Math.max(0, this.screenShake - dt * 28);
+        }
+        if (this.goalFlashAlpha > 0) {
+          this.goalFlashAlpha = Math.max(0, this.goalFlashAlpha - dt * 1.4);
+        }
+
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const pt = this.particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vx *= Math.pow(0.18, dt);
+          pt.vy *= Math.pow(0.18, dt);
+          pt.alpha -= dt / pt.life;
+          if (pt.alpha <= 0) this.particles.splice(i, 1);
+        }
+
+        // Guest client updates its own striker (P2) locally & streams to RTDB
+        if (this.role === 'guest') {
+          if (this.phase === 'PLAYING') {
+            this.updateLocalControlledStriker(this.p2, dt, false);
+            this.pushGuestStriker(false);
+          }
+          const speed = Math.hypot(this.puck.vx, this.puck.vy);
+          if (speed > this.minSpeedForTrail) {
+            this.puck.trail.push({ x: this.puck.x, y: this.puck.y, speed });
+            if (this.puck.trail.length > 12) this.puck.trail.shift();
+          } else if (this.puck.trail.length > 0) {
+            this.puck.trail.shift();
+          }
+          return;
+        }
+
+        // Only Host runs authoritative puck & goal simulation
+        if (!this.role || this.role !== 'host') return;
+
+        if (this.phase === 'GOAL_PAUSE') {
+          this.goalBannerTimer -= dt;
+          if (this.goalBannerTimer <= 0) {
+            this.resetPositions(this.lastGoalScorer);
+            this.phase = 'PLAYING';
+            this.pushHostState(true);
+          }
+          return;
+        }
+
+        if (this.phase !== 'PLAYING') return;
+
+        const subDt = dt / this.subSteps;
+        for (let step = 0; step < this.subSteps; step++) {
+          this.updateLocalControlledStriker(this.p1, subDt, true);
+          this.updateRemoteStrikerOnHost(this.p2, subDt);
+          this.updatePuckSubStep(subDt);
+          if (this.phase !== 'PLAYING') break;
+        }
+
+        const speed = Math.hypot(this.puck.vx, this.puck.vy);
+        if (speed > this.minSpeedForTrail) {
+          this.puck.trail.push({ x: this.puck.x, y: this.puck.y, speed });
+          if (this.puck.trail.length > 12) this.puck.trail.shift();
+        } else if (this.puck.trail.length > 0) {
+          this.puck.trail.shift();
+        }
+
+        this.pushHostState(false);
+      }
+
+      updateLocalControlledStriker(striker, dt, isTopPlayer) {
+        const prevX = striker.x;
+        const prevY = striker.y;
+
+        if (striker.pointerId !== null && striker.targetX !== null && striker.targetY !== null) {
+          const lerpFactor = 1 - Math.exp(-38 * dt);
+          striker.x += (striker.targetX - striker.x) * lerpFactor;
+          striker.y += (striker.targetY - striker.y) * lerpFactor;
+        } else {
+          // Both WASD and Arrow keys can move the local player's striker cleanly
+          let dx = 0;
+          let dy = 0;
+          if (this.keys.a || this.keys.ArrowLeft) dx -= 1;
+          if (this.keys.d || this.keys.ArrowRight) dx += 1;
+          if (this.keys.w || this.keys.ArrowUp) dy -= 1;
+          if (this.keys.s || this.keys.ArrowDown) dy += 1;
+
+          // If Guest is using Arrow/WASD, keep canonical forward/back intuitive
+          if (!isTopPlayer && dy !== 0) {
+            // In canonical coordinates, bottom half is larger Y, top is smaller Y
+          }
+
+          if (dx !== 0 && dy !== 0) {
+            const inv = 1 / Math.SQRT2;
+            dx *= inv;
+            dy *= inv;
+          }
+          striker.x += dx * this.strikerKeySpeed * dt;
+          striker.y += dy * this.strikerKeySpeed * dt;
+        }
+
+        this.clampStrikerToHalf(striker, isTopPlayer);
+        striker.vx = (striker.x - prevX) / Math.max(0.0001, dt);
+        striker.vy = (striker.y - prevY) / Math.max(0.0001, dt);
+      }
+
+      updateRemoteStrikerOnHost(striker, dt) {
+        if (!striker.hasRemote) return;
+        const prevX = striker.x;
+        const prevY = striker.y;
+        const smooth = 1 - Math.exp(-26 * dt);
+        striker.x += (striker.remoteX - striker.x) * smooth;
+        striker.y += (striker.remoteY - striker.y) * smooth;
+        this.clampStrikerToHalf(striker, false);
+        striker.vx = (striker.x - prevX) / Math.max(0.0001, dt);
+        striker.vy = (striker.y - prevY) / Math.max(0.0001, dt);
+      }
+
+      clampStrikerToHalf(striker, isTopPlayer) {
+        const minX = this.wallThick + striker.r;
+        const maxX = this.W - this.wallThick - striker.r;
+        let minY, maxY;
+        if (isTopPlayer) {
+          minY = this.wallThick + striker.r;
+          maxY = this.H / 2 - striker.r - 4;
+        } else {
+          minY = this.H / 2 + striker.r + 4;
+          maxY = this.H - this.wallThick - striker.r;
+        }
+        striker.x = Math.max(minX, Math.min(maxX, striker.x));
+        striker.y = Math.max(minY, Math.min(maxY, striker.y));
+      }
+
+      updatePuckSubStep(dt) {
+        const puck = this.puck;
+
+        const damping = Math.exp(-this.frictionPerSec * dt);
+        puck.vx *= damping;
+        puck.vy *= damping;
+
+        puck.x += puck.vx * dt;
+        puck.y += puck.vy * dt;
+
+        const halfGoal = this.goalWidth / 2;
+        const inGoalMouthX = puck.x > this.W / 2 - halfGoal + puck.r * 0.45 &&
+                             puck.x < this.W / 2 + halfGoal - puck.r * 0.45;
+
+        if (inGoalMouthX && puck.y - puck.r < this.wallThick - 4) {
+          this.handleGoalScored(2);
+          return;
+        }
+
+        if (inGoalMouthX && puck.y + puck.r > this.H - this.wallThick + 4) {
+          this.handleGoalScored(1);
+          return;
+        }
+
+        const leftBound = this.wallThick + puck.r;
+        const rightBound = this.W - this.wallThick - puck.r;
+        if (puck.x < leftBound) {
+          puck.x = leftBound;
+          if (puck.vx < 0) {
+            const impact = Math.min(1, Math.abs(puck.vx) / 700);
+            puck.vx = -puck.vx * this.wallRestitution;
+            this.sfx.playWallHit(impact);
+            this.spawnBurst(puck.x - puck.r, puck.y, '#38bdf8', 6, 0.55);
+          }
+        } else if (puck.x > rightBound) {
+          puck.x = rightBound;
+          if (puck.vx > 0) {
+            const impact = Math.min(1, Math.abs(puck.vx) / 700);
+            puck.vx = -puck.vx * this.wallRestitution;
+            this.sfx.playWallHit(impact);
+            this.spawnBurst(puck.x + puck.r, puck.y, '#38bdf8', 6, 0.55);
+          }
+        }
+
+        const topBound = this.wallThick + puck.r;
+        const botBound = this.H - this.wallThick - puck.r;
+
+        if (puck.y < topBound && !inGoalMouthX) {
+          puck.y = topBound;
+          if (puck.vy < 0) {
+            const impact = Math.min(1, Math.abs(puck.vy) / 700);
+            puck.vy = -puck.vy * this.wallRestitution;
+            this.sfx.playWallHit(impact);
+            this.spawnBurst(puck.x, puck.y - puck.r, '#22d3ee', 6, 0.55);
+          }
+        } else if (puck.y > botBound && !inGoalMouthX) {
+          puck.y = botBound;
+          if (puck.vy > 0) {
+            const impact = Math.min(1, Math.abs(puck.vy) / 700);
+            puck.vy = -puck.vy * this.wallRestitution;
+            this.sfx.playWallHit(impact);
+            this.spawnBurst(puck.x, puck.y + puck.r, '#fb7185', 6, 0.55);
+          }
+        }
+
+        const posts = this.getGoalPosts();
+        for (const post of posts) {
+          this.resolveCircleCollision(puck, post.x, post.y, 0, 0, post.r, this.postRestitution, 0, true, post.color);
+        }
+
+        this.resolveCircleCollision(puck, this.p1.x, this.p1.y, this.p1.vx, this.p1.vy, this.p1.r, this.strikerRestitution, this.momentumTransfer, false, this.p1.color);
+        this.resolveCircleCollision(puck, this.p2.x, this.p2.y, this.p2.vx, this.p2.vy, this.p2.r, this.strikerRestitution, this.momentumTransfer, false, this.p2.color);
+
+        const speed = Math.hypot(puck.vx, puck.vy);
+        if (speed > this.maxPuckSpeed) {
+          const scale = this.maxPuckSpeed / speed;
+          puck.vx *= scale;
+          puck.vy *= scale;
+        }
+      }
+
+      resolveCircleCollision(puck, ox, oy, ovx, ovy, oradius, restitution, transfer, isPost, fxColor) {
+        const dx = puck.x - ox;
+        const dy = puck.y - oy;
+        const dist = Math.hypot(dx, dy);
+        const minDist = puck.r + oradius;
+
+        if (dist < minDist) {
+          const nx = dist > 0.0001 ? dx / dist : 0;
+          const ny = dist > 0.0001 ? dy / dist : -1;
+
+          const penetration = minDist - dist;
+          puck.x += nx * penetration;
+          puck.y += ny * penetration;
+
+          const rvx = puck.vx - ovx;
+          const rvy = puck.vy - ovy;
+          const velAlongNormal = rvx * nx + rvy * ny;
+
+          if (velAlongNormal < 0) {
+            const impulse = -(1 + restitution) * velAlongNormal;
+            puck.vx += impulse * nx;
+            puck.vy += impulse * ny;
+
+            if (!isPost && transfer > 0) {
+              const strikerNormalSpeed = Math.max(0, ovx * nx + ovy * ny);
+              puck.vx += nx * strikerNormalSpeed * transfer;
+              puck.vy += ny * strikerNormalSpeed * transfer;
+            }
+
+            const impactMag = Math.min(1, Math.abs(velAlongNormal) / 750);
+            const contactX = ox + nx * oradius;
+            const contactY = oy + ny * oradius;
+
+            if (isPost) {
+              this.sfx.playPostHit();
+              this.spawnBurst(contactX, contactY, fxColor, 10, 0.75);
+            } else {
+              this.sfx.playStrikerHit(impactMag);
+              this.spawnBurst(contactX, contactY, fxColor, 9, 0.5 + impactMag * 0.7);
+              if (impactMag > 0.65) {
+                this.screenShake = Math.max(this.screenShake, impactMag * 6);
+              }
+            }
+          }
+        }
+      }
+
+      handleGoalScored(scorer) {
+        if (scorer === 1) {
+          this.scoreP1++;
+          this.goalFlashColor = '#22d3ee';
+        } else {
+          this.scoreP2++;
+          this.goalFlashColor = '#fb7185';
+        }
+        this.lastGoalScorer = scorer;
+        this.lastGoalEventId = 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+        this.updateScoreboard();
+
+        this.sfx.playGoalHorn(scorer === 1);
+        this.goalFlashAlpha = 0.55;
+        this.screenShake = 12;
+        this.spawnBurst(this.puck.x, this.puck.y, this.goalFlashColor, 34, 1.25);
+
+        if (this.roomRef && this.role === 'host') {
+          update(this.roomRef, {
+            scores: { p1: this.scoreP1, p2: this.scoreP2 },
+            goalEvent: { id: this.lastGoalEventId, scorer, at: Date.now() }
+          }).catch(() => {});
+        }
+
+        if (this.scoreP1 >= this.targetScore || this.scoreP2 >= this.targetScore) {
+          this.finishMatch(this.scoreP1 >= this.targetScore ? 1 : 2);
+        } else {
+          this.phase = 'GOAL_PAUSE';
+          this.goalBannerTimer = 1.15;
+          this.pushHostState(true);
+        }
+      }
+
+      finishMatch(winner) {
+        this.phase = 'GAME_OVER';
+        this.pushHostState(true);
+        const isP1 = winner === 1;
+        this.showOverlay(
+          'Match Complete',
+          isP1 ? 'PLAYER 1 WINS!' : 'PLAYER 2 WINS!',
+          `Final Score: <span class="text-cyan-300 font-mono font-bold">${this.scoreP1}</span> — <span class="text-rose-300 font-mono font-bold">${this.scoreP2}</span>`,
+          'Play Again',
+          false
+        );
+      }
+
+      // -----------------------------------------------------------------------
+      // RENDERING (VIEW-ALIGNED NEON ARCADE TABLE)
+      // -----------------------------------------------------------------------
+
+      draw() {
+        const ctx = this.ctx;
+        const sx = this.canvas.width / this.W;
+        const sy = this.canvas.height / this.H;
+
+        ctx.save();
+        ctx.scale(sx, sy);
+
+        if (this.screenShake > 0.1) {
+          const jx = (Math.random() - 0.5) * this.screenShake;
+          const jy = (Math.random() - 0.5) * this.screenShake;
+          ctx.translate(jx, jy);
+        }
+
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, this.H);
+        bgGrad.addColorStop(0, '#070c1a');
+        bgGrad.addColorStop(0.5, '#091124');
+        bgGrad.addColorStop(1, '#120818');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, this.W, this.H);
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.045)';
+        ctx.lineWidth = 1;
+        for (let x = 40; x < this.W; x += 40) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, this.H);
+          ctx.stroke();
+        }
+        for (let y = 40; y < this.H; y += 40) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(this.W, y);
+          ctx.stroke();
+        }
+
+        this.drawRinkMarkings(ctx);
+        this.drawGoalsAndRails(ctx);
+        this.drawPuck(ctx);
+
+        const p1View = this.canonicalToView(this.p1.x, this.p1.y);
+        const p2View = this.canonicalToView(this.p2.x, this.p2.y);
+
+        this.drawStriker(ctx, { ...this.p1, x: p1View.x, y: p1View.y }, this.role === 'host' ? 'YOU' : 'P1');
+        this.drawStriker(ctx, { ...this.p2, x: p2View.x, y: p2View.y }, this.role === 'guest' ? 'YOU' : 'P2');
+
+        for (const pt of this.particles) {
+          const v = this.canonicalToView(pt.x, pt.y);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pt.alpha);
+          ctx.fillStyle = pt.color;
+          ctx.shadowColor = pt.color;
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.arc(v.x, v.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        if (this.goalFlashAlpha > 0.01) {
+          ctx.save();
+          ctx.fillStyle = this.goalFlashColor;
+          ctx.globalAlpha = this.goalFlashAlpha * 0.35;
+          ctx.fillRect(0, 0, this.W, this.H);
+          ctx.restore();
+        }
+
+        if (this.phase === 'GOAL_PAUSE') {
+          const isP1 = this.lastGoalScorer === 1;
+          ctx.save();
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
+          this.roundRect(ctx, this.W / 2 - 140, this.H / 2 - 34, 280, 68, 18);
+          ctx.fill();
+          ctx.strokeStyle = isP1 ? '#22d3ee' : '#fb7185';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          ctx.fillStyle = isP1 ? '#67e8f9' : '#fda4af';
+          ctx.font = '900 24px "Inter", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(isP1 ? 'GOAL — PLAYER 1!' : 'GOAL — PLAYER 2!', this.W / 2, this.H / 2);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      drawRinkMarkings(ctx) {
+        const midY = this.H / 2;
+        const topTint = this.role === 'guest' ? 'rgba(251, 113, 133, 0.32)' : 'rgba(34, 211, 238, 0.32)';
+        const botTint = this.role === 'guest' ? 'rgba(34, 211, 238, 0.32)' : 'rgba(251, 113, 133, 0.32)';
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(this.wallThick + 8, midY);
+        ctx.lineTo(this.W - this.wallThick - 8, midY);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.36)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(this.W / 2, midY, 76, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.35)';
+        ctx.beginPath();
+        ctx.arc(this.W / 2, midY, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = topTint;
+        ctx.beginPath();
+        ctx.arc(this.W / 2, this.wallThick, this.goalWidth * 0.58, 0, Math.PI);
+        ctx.stroke();
+
+        ctx.strokeStyle = botTint;
+        ctx.beginPath();
+        ctx.arc(this.W / 2, this.H - this.wallThick, this.goalWidth * 0.58, Math.PI, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      drawGoalsAndRails(ctx) {
+        const halfGoal = this.goalWidth / 2;
+        const goalLeft = this.W / 2 - halfGoal;
+        const goalRight = this.W / 2 + halfGoal;
+        const topColor = this.role === 'guest' ? '#fb7185' : '#22d3ee';
+        const botColor = this.role === 'guest' ? '#22d3ee' : '#fb7185';
+
+        ctx.save();
+        ctx.fillStyle = this.role === 'guest' ? 'rgba(251, 113, 133, 0.12)' : 'rgba(34, 211, 238, 0.12)';
+        ctx.fillRect(goalLeft, 0, this.goalWidth, this.wallThick);
+
+        ctx.fillStyle = this.role === 'guest' ? 'rgba(34, 211, 238, 0.12)' : 'rgba(251, 113, 133, 0.12)';
+        ctx.fillRect(goalLeft, this.H - this.wallThick, this.goalWidth, this.wallThick);
+
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 7;
+
+        ctx.strokeStyle = topColor;
+        ctx.shadowColor = topColor;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(this.wallThick, this.wallThick);
+        ctx.lineTo(goalLeft, this.wallThick);
+        ctx.moveTo(goalRight, this.wallThick);
+        ctx.lineTo(this.W - this.wallThick, this.wallThick);
+        ctx.stroke();
+
+        ctx.strokeStyle = botColor;
+        ctx.shadowColor = botColor;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(this.wallThick, this.H - this.wallThick);
+        ctx.lineTo(goalLeft, this.H - this.wallThick);
+        ctx.moveTo(goalRight, this.H - this.wallThick);
+        ctx.lineTo(this.W - this.wallThick, this.H - this.wallThick);
+        ctx.stroke();
+
+        ctx.strokeStyle = topColor;
+        ctx.shadowColor = topColor;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.moveTo(this.wallThick, this.wallThick);
+        ctx.lineTo(this.wallThick, this.H / 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = botColor;
+        ctx.shadowColor = botColor;
+        ctx.beginPath();
+        ctx.moveTo(this.W - this.wallThick, this.H / 2);
+        ctx.lineTo(this.W - this.wallThick, this.H - this.wallThick);
+        ctx.stroke();
+
+        for (const post of this.getGoalPosts()) {
+          const pv = this.canonicalToView(post.x, post.y);
+          ctx.fillStyle = '#f8fafc';
+          ctx.strokeStyle = post.color;
+          ctx.shadowColor = post.color;
+          ctx.shadowBlur = 14;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(pv.x, pv.y, post.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      drawPuck(ctx) {
+        const puck = this.puck;
+        const puckView = this.canonicalToView(puck.x, puck.y);
+
+        for (let i = 0; i < puck.trail.length; i++) {
+          const t = puck.trail[i];
+          const tv = this.canonicalToView(t.x, t.y);
+          const ratio = (i + 1) / puck.trail.length;
+          ctx.save();
+          ctx.fillStyle = `rgba(250, 204, 21, ${ratio * 0.22})`;
+          ctx.beginPath();
+          ctx.arc(tv.x, tv.y, puck.r * (0.55 + ratio * 0.4), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(puckView.x, puckView.y, puck.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(puckView.x, puckView.y, puck.r * 0.55, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      drawStriker(ctx, s, label) {
+        ctx.save();
+        ctx.shadowColor = s.glow;
+        ctx.shadowBlur = 18;
+
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r * 0.64, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#020617';
+        ctx.font = '900 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, s.x, s.y + 0.5);
+        ctx.restore();
+      }
+
+      roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      loop(timestamp) {
+        if (!this.lastTimestamp) this.lastTimestamp = timestamp;
+        const dt = Math.min(0.05, Math.max(0.001, (timestamp - this.lastTimestamp) / 1000));
+        this.lastTimestamp = timestamp;
+
+        this.update(dt);
+        this.draw();
+
+        requestAnimationFrame((ts) => this.loop(ts));
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      new MultiplayerAirHockeyGame();
+    });
+  </script>
+</body>
+</html>
